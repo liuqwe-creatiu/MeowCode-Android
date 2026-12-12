@@ -1,0 +1,72 @@
+#!/bin/bash
+# MeowCode 首次配置：安装常用工具、Node.js（含 npm）
+# 只在第一次启动（或上次没完成）时运行；进度写到 /tmp/.meowcode/status 给 App 显示
+STATE=/tmp/.meowcode
+mkdir -p "$STATE" /var/lib/meowcode
+export DEBIAN_FRONTEND=noninteractive
+NODE_VERSION="${MEOW_NODE_VERSION:-v22.12.0}"
+
+say() { echo "$1" > "$STATE/status"; echo; echo "==> $1"; }
+
+switch_mirror() {
+  # deb.debian.org 不通时换成国内镜像
+  local m="$1"
+  say "切换软件源到 $m"
+  if [ -f /etc/apt/sources.list.d/debian.sources ]; then
+    sed -i -E "s#https?://[^ ]+/debian-security#$m/debian-security#; s#https?://[^ ]+/debian\$#$m/debian#; s#URIs: https?://[^ ]+/debian\$#URIs: $m/debian#" /etc/apt/sources.list.d/debian.sources
+  fi
+  if [ -s /etc/apt/sources.list ]; then
+    sed -i -E "s#https?://[^ ]+/debian-security#$m/debian-security#; s#https?://[^ ]+/debian #$m/debian #" /etc/apt/sources.list
+  fi
+}
+
+apt_update() {
+  apt-get update && return 0
+  for m in http://mirrors.tuna.tsinghua.edu.cn http://mirrors.ustc.edu.cn http://mirrors.aliyun.com; do
+    switch_mirror "$m"
+    apt-get update && return 0
+  done
+  return 1
+}
+
+if [ ! -f /var/lib/meowcode/apt-done ]; then
+  say "第 1/3 步：更新软件包索引（apt update）"
+  apt_update || { say "软件包索引更新失败，请检查网络后重试"; exit 1; }
+  say "第 2/3 步：安装常用工具（nano、wget、curl、git、python3……）"
+  PKGS="ca-certificates curl wget nano vim git openssh-client xz-utils unzip zip procps psmisc iputils-ping iproute2 less file sudo python3 python3-pip debootstrap locales tzdata"
+  if ! apt-get install -y --no-install-recommends $PKGS; then
+    apt-get -f install -y
+    apt-get install -y --no-install-recommends $PKGS || { say "工具安装失败，请检查网络后重试"; exit 1; }
+  fi
+  touch /var/lib/meowcode/apt-done
+fi
+
+need_node() {
+  command -v node >/dev/null 2>&1 || return 0
+  local major; major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)"
+  [ -z "$major" ] || [ "$major" -lt 20 ]
+}
+
+if need_node; then
+  say "第 3/3 步：安装 Node.js $NODE_VERSION 和 npm"
+  file="node-$NODE_VERSION-linux-arm64.tar.xz"
+  ok=""
+  for base in https://npmmirror.com/mirrors/node https://nodejs.org/dist https://mirrors.tuna.tsinghua.edu.cn/nodejs-release; do
+    echo "下载 $base/$NODE_VERSION/$file"
+    if curl -fL --retry 3 --connect-timeout 20 -o "/tmp/$file" "$base/$NODE_VERSION/$file"; then ok=1; break; fi
+  done
+  if [ -n "$ok" ] && tar -xJf "/tmp/$file" -C /usr/local --strip-components=1 --no-same-owner; then
+    rm -f "/tmp/$file"
+  else
+    rm -f "/tmp/$file"
+    echo "官方 Node.js 下载失败，改用 Debian 软件源里的 nodejs/npm"
+    apt-get install -y nodejs npm || { say "Node.js 安装失败，请检查网络后重试"; exit 1; }
+  fi
+  hash -r
+fi
+npm config set registry "${MEOW_NPM_REGISTRY:-https://registry.npmmirror.com}" >/dev/null 2>&1 || true
+
+echo "node $(node -v 2>/dev/null)  npm $(npm -v 2>/dev/null)"
+touch /var/lib/meowcode/setup-done-1
+say "环境配置完成"
+exit 0

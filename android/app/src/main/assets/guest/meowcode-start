@@ -1,0 +1,23 @@
+#!/bin/bash
+# 由 App 在后台终端里执行：首次配置 → 启动 MeowCode 主程序（原版桌面主进程 + AI 内核）
+STATE=/tmp/.meowcode
+mkdir -p "$STATE"
+cd /root 2>/dev/null || cd /
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export UV_USE_IO_URING=0
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=2048}"
+
+if [ ! -f /var/lib/meowcode/setup-done-1 ] || ! command -v node >/dev/null 2>&1; then
+  echo setup > "$STATE/phase"
+  /usr/local/bin/meowcode-setup 2>&1 | tee -a "$STATE/setup.log"
+  if [ "${PIPESTATUS[0]}" != 0 ]; then
+    echo failed > "$STATE/phase"
+    exit 1
+  fi
+fi
+
+echo starting > "$STATE/phase"
+echo "正在启动 MeowCode…" > "$STATE/status"
+rm -f "$STATE/host.ready"
+export MEOW_READY_FILE="$STATE/host.ready"
+exec node /opt/meowcode/android-host/host.cjs

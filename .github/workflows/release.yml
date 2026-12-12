@@ -1,0 +1,24 @@
+name: Publish APK
+on:
+  push:
+    branches: [main]
+    paths: ["apk-parts/**", ".github/workflows/release.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join APK
+        run: |
+          cat apk-parts/MeowCode-1.6.0-android.apk.part-* > MeowCode-1.6.0-android.apk
+          echo "$(cat apk-parts/SHA256)  MeowCode-1.6.0-android.apk" | sha256sum -c -
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.6.0-android.1
+          name: MeowCode 1.6.0 手机版
+          body: "MeowCode 1.6.0 Android 横屏版，内置后台 Debian 13 终端（PTY + PRoot），无需 Termux。仅支持 arm64 手机。"
+          files: MeowCode-1.6.0-android.apk
+          make_latest: true

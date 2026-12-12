@@ -1,0 +1,11 @@
+#!/bin/bash
+# 把链接 / 文件交给 Android 打开（系统浏览器、相册、文件管理器……）
+target="$1"
+[ -z "$target" ] && { echo "用法: xdg-open <链接或文件>" >&2; exit 1; }
+case "$target" in
+  http://*|https://*|mailto:*|tel:*) ;;
+  file://*) target="${target#file://}" ;;
+  *) target="$(readlink -f -- "$target" 2>/dev/null || echo "$target")" ;;
+esac
+mkdir -p /tmp/.meowcode
+echo "$target" >> /tmp/.meowcode/open-url
